@@ -34,7 +34,7 @@ export interface VersionHistoryEntry {
 }
 
 // The single source of truth for the version shown in the top bar and Settings.
-export const APP_VERSION = '6.9.73';
+export const APP_VERSION = '6.9.74';
 
 // Chronological, oldest first — new entries are always appended to the end.
 // Never remove or edit past entries. Display newest-first (see getVersionHistory()).
@@ -504,6 +504,12 @@ export const VERSION_HISTORY: VersionHistoryEntry[] = [
     date: '2026-09-12',
     category: 'New Feature',
     description: 'Trip card upgrades: the "Departs in X days" pill now turns amber inside a week out and red inside the last 3 days; each trip in the switcher shows its packing % ; the weather button gets a ⚠️ badge when rain, storms, or snow are forecast; and two new buttons — 📋 Duplicate (clones the trip with a fresh, unticked packing list) and 🔗 Share (a quick text summary via the share sheet or clipboard).',
+  },
+  {
+    version: '6.9.74',
+    date: '2026-09-13',
+    category: 'New Feature',
+    description: 'Search and Add Item buttons are wider, and the toolbar (Library, Export, Search, Add) now uses distinct accent colours. Plus four trip additions: a smart reminder banner counting down what\'s left once departure is within a week; a per-item weight (kg) field with a luggage weight limit and running total on the trip card; named travelers you can tag items and departure tasks to; and Trip Templates — save a whole trip\'s packing list and departure tasks as a reusable template, then apply it to any future trip.',
   },
 ];
 

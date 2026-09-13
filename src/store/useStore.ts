@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { db } from './db';
 import { seedDemoData } from './demoData';
-import type { Trip, PackingItem, MasterPackingItem, DepartureTask, MasterDepartureTask, AppSettings } from '../types';
+import type { Trip, PackingItem, MasterPackingItem, DepartureTask, MasterDepartureTask, TripTemplate, AppSettings } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import { sortMasterItems } from '../lib/packingExport';
 
@@ -16,6 +16,7 @@ interface Store {
   masterPackingItems: MasterPackingItem[];
   departureTasks: DepartureTask[];
   masterDepartureTasks: MasterDepartureTask[];
+  tripTemplates: TripTemplate[];
   settings: AppSettings;
   activeTripId: string | null;
   setActiveTripId: (id: string | null) => void;
@@ -65,6 +66,13 @@ interface Store {
   removeMasterDepartureTask: (id: string) => void;
   addMasterDepartureTaskToTrip: (masterId: string, tripId: string) => void;
 
+  saveTripAsTemplate: (tripId: string, name: string) => void;
+  removeTripTemplate: (id: string) => void;
+  applyTripTemplate: (templateId: string, tripId: string) => void;
+
+  addTraveler: (tripId: string, name: string) => void;
+  removeTraveler: (tripId: string, name: string) => void;
+
   exportBackup: () => Promise<string>;
   importBackup: (json: string) => Promise<void>;
   importMasterLibrary: (items: Omit<MasterPackingItem, 'id'>[]) => Promise<void>;
@@ -78,6 +86,7 @@ export const useStore = create<Store>((set, get) => ({
   masterPackingItems: [],
   departureTasks: [],
   masterDepartureTasks: [],
+  tripTemplates: [],
   settings: DEFAULT_SETTINGS,
   activeTripId: null,
   setActiveTripId: (id) => set({ activeTripId: id }),
@@ -98,15 +107,15 @@ export const useStore = create<Store>((set, get) => ({
 
   init: async () => {
     await seedDemoData();
-    const [trips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, storedSettings] = await Promise.all([
+    const [trips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, tripTemplates, storedSettings] = await Promise.all([
       db.trips.toArray(), db.packingItems.toArray(), db.masterPackingItems.toArray(), db.departureTasks.toArray(),
-      db.masterDepartureTasks.toArray(), db.settings.get('settings'),
+      db.masterDepartureTasks.toArray(), db.tripTemplates.toArray(), db.settings.get('settings'),
     ]);
     const sortedTrips = trips.sort((a, b) => a.departureDate.localeCompare(b.departureDate));
     const settings = storedSettings ? { ...DEFAULT_SETTINGS, ...storedSettings } : DEFAULT_SETTINGS;
     if (!storedSettings) db.settings.put(settings);
     set({
-      trips: sortedTrips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, settings,
+      trips: sortedTrips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, tripTemplates, settings,
       activeTripId: sortedTrips[0]?.id ?? null,
       ready: true,
     });
@@ -379,20 +388,71 @@ export const useStore = create<Store>((set, get) => ({
     get().addDepartureTask(tripId, master.text);
   },
 
+  saveTripAsTemplate: (tripId, name) => {
+    const items = get().packingItems.filter(i => i.tripId === tripId);
+    const tasks = get().departureTasks.filter(t => t.tripId === tripId);
+    const template: TripTemplate = {
+      id: uid(),
+      name: name.trim() || 'Untitled Template',
+      items: items.map(i => ({
+        group: i.group, name: i.name, qty: i.qty, qtyPerDay: i.qtyPerDay, notes: i.notes,
+        requiresCharging: i.requiresCharging, needsCable: i.needsCable, weightKg: i.weightKg,
+      })),
+      tasks: tasks.map(t => t.text),
+      createdAt: Date.now(),
+    };
+    db.tripTemplates.put(template);
+    set({ tripTemplates: [...get().tripTemplates, template] });
+  },
+  removeTripTemplate: (id) => {
+    db.tripTemplates.delete(id);
+    set({ tripTemplates: get().tripTemplates.filter(t => t.id !== id) });
+  },
+  applyTripTemplate: (templateId, tripId) => {
+    const template = get().tripTemplates.find(t => t.id === templateId);
+    if (!template) return;
+    const newItems: PackingItem[] = template.items.map(i => ({
+      ...i, id: uid(), tripId, packed: false, packLater: false,
+      charged: false, needsCable: i.needsCable, cablePacked: false, isGift: false, createdAt: Date.now(),
+    }));
+    const newTasks: DepartureTask[] = template.tasks.map(text => ({ id: uid(), tripId, text, done: false }));
+    if (newItems.length) db.packingItems.bulkPut(newItems);
+    if (newTasks.length) db.departureTasks.bulkPut(newTasks);
+    set({
+      packingItems: [...get().packingItems, ...newItems],
+      departureTasks: [...get().departureTasks, ...newTasks],
+    });
+  },
+
+  addTraveler: (tripId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const trip = get().trips.find(t => t.id === tripId);
+    if (!trip) return;
+    const travelers = trip.travelers ?? [];
+    if (travelers.some(t => t.toLowerCase() === trimmed.toLowerCase())) return;
+    get().updateTrip(tripId, { travelers: [...travelers, trimmed] });
+  },
+  removeTraveler: (tripId, name) => {
+    const trip = get().trips.find(t => t.id === tripId);
+    if (!trip) return;
+    get().updateTrip(tripId, { travelers: (trip.travelers ?? []).filter(t => t !== name) });
+  },
+
   exportBackup: async () => {
-    const [trips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, settings] = await Promise.all([
+    const [trips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, tripTemplates, settings] = await Promise.all([
       db.trips.toArray(), db.packingItems.toArray(), db.masterPackingItems.toArray(), db.departureTasks.toArray(),
-      db.masterDepartureTasks.toArray(), db.settings.get('settings'),
+      db.masterDepartureTasks.toArray(), db.tripTemplates.toArray(), db.settings.get('settings'),
     ]);
     return JSON.stringify({
       version: 2, exportedAt: new Date().toISOString(),
-      trips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, settings,
+      trips, packingItems, masterPackingItems, departureTasks, masterDepartureTasks, tripTemplates, settings,
     }, null, 2);
   },
   importBackup: async (json) => {
     const data = JSON.parse(json);
     await Promise.all([
-      db.trips.clear(), db.packingItems.clear(), db.masterPackingItems.clear(), db.departureTasks.clear(), db.masterDepartureTasks.clear(),
+      db.trips.clear(), db.packingItems.clear(), db.masterPackingItems.clear(), db.departureTasks.clear(), db.masterDepartureTasks.clear(), db.tripTemplates.clear(),
     ]);
     await Promise.all([
       data.trips?.length ? db.trips.bulkAdd(data.trips) : Promise.resolve(),
@@ -400,6 +460,7 @@ export const useStore = create<Store>((set, get) => ({
       data.masterPackingItems?.length ? db.masterPackingItems.bulkAdd(data.masterPackingItems) : Promise.resolve(),
       data.departureTasks?.length ? db.departureTasks.bulkAdd(data.departureTasks) : Promise.resolve(),
       data.masterDepartureTasks?.length ? db.masterDepartureTasks.bulkAdd(data.masterDepartureTasks) : Promise.resolve(),
+      data.tripTemplates?.length ? db.tripTemplates.bulkAdd(data.tripTemplates) : Promise.resolve(),
     ]);
     const importedTrips: Trip[] = data.trips ?? [];
     const importedSettings = data.settings ? { ...DEFAULT_SETTINGS, ...data.settings } : get().settings;
@@ -408,6 +469,7 @@ export const useStore = create<Store>((set, get) => ({
       trips: importedTrips, packingItems: data.packingItems ?? [],
       masterPackingItems: data.masterPackingItems ?? [], departureTasks: data.departureTasks ?? [],
       masterDepartureTasks: data.masterDepartureTasks ?? [],
+      tripTemplates: data.tripTemplates ?? [],
       settings: importedSettings,
       activeTripId: importedTrips[0]?.id ?? null,
     });

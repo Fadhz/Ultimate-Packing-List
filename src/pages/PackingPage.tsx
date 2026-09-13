@@ -11,7 +11,8 @@ import SettingsModal from '../components/SettingsModal';
 import AnimatedWeatherIcon from '../components/AnimatedWeatherIcon';
 import DatePicker from '../components/DatePicker';
 import GroupPicker from '../components/GroupPicker';
-import { buildExportModel, DEFAULT_EXPORT_OPTIONS, statusLine, formatDateRange, tripDays, effectiveQty, departureCountdown, departureUrgencyColor, tripProgressPct, hasWeatherWarning, sortMasterItems, type ViewFilter } from '../lib/packingExport';
+import Portal from '../components/Portal';
+import { buildExportModel, DEFAULT_EXPORT_OPTIONS, statusLine, formatDateRange, tripDays, effectiveQty, departureCountdown, departureUrgencyColor, tripProgressPct, hasWeatherWarning, smartReminderText, tripWeightSummary, sortMasterItems, type ViewFilter } from '../lib/packingExport';
 import { searchCities, fetchForecast, refreshTripWeather, FORECAST_HORIZON_DAYS, type CityResult, type ForecastDay } from '../lib/weatherApi';
 import { APP_VERSION } from '../lib/versionHistory';
 import { TRIP_TYPES, type Trip, type PackingItem, type WeatherDay, type TripCity } from '../types';
@@ -725,7 +726,7 @@ function TripForm({ trip, onSave, onCancel }: { trip?: Trip; onSave: (t: typeof 
   );
 }
 
-function ItemRow({ item, groups, days }: { item: PackingItem; groups: string[]; days: number }) {
+function ItemRow({ item, groups, days, travelers }: { item: PackingItem; groups: string[]; days: number; travelers?: string[] }) {
   const togglePacked = useStore(st => st.togglePackingItemPacked);
   const togglePackLater = useStore(st => st.togglePackingItemPackLater);
   const toggleRequiresCharging = useStore(st => st.togglePackingItemRequiresCharging);
@@ -741,9 +742,12 @@ function ItemRow({ item, groups, days }: { item: PackingItem; groups: string[]; 
   const [qty, setQty] = useState(item.qty);
   const [qtyPerDay, setQtyPerDay] = useState(item.qtyPerDay ?? 0);
   const [notes, setNotes] = useState(item.notes ?? '');
+  const [weightKg, setWeightKg] = useState(item.weightKg ?? 0);
+  const [traveler, setTraveler] = useState(item.traveler ?? '');
 
   const startEdit = () => {
     setName(item.name); setGroup(item.group); setQty(item.qty); setQtyPerDay(item.qtyPerDay ?? 0); setNotes(item.notes ?? '');
+    setWeightKg(item.weightKg ?? 0); setTraveler(item.traveler ?? '');
     setEditing(true);
   };
 
@@ -754,7 +758,9 @@ function ItemRow({ item, groups, days }: { item: PackingItem; groups: string[]; 
     const finalQty = Math.max(1, qty);
     const finalQtyPerDay = qtyPerDay > 0 ? qtyPerDay : undefined;
     const finalNotes = notes.trim() || undefined;
-    updateItem(item.id, { name: finalName, group: finalGroup, qty: finalQty, qtyPerDay: finalQtyPerDay, notes: finalNotes });
+    const finalWeightKg = weightKg > 0 ? weightKg : undefined;
+    const finalTraveler = traveler || undefined;
+    updateItem(item.id, { name: finalName, group: finalGroup, qty: finalQty, qtyPerDay: finalQtyPerDay, notes: finalNotes, weightKg: finalWeightKg, traveler: finalTraveler });
     // Keep the Master Library entry for this item in sync with the edit.
     syncMasterItem(item.name, { name: finalName, group: finalGroup, qty: finalQty, qtyPerDay: finalQtyPerDay, notes: finalNotes });
     setEditing(false);
@@ -786,6 +792,18 @@ function ItemRow({ item, groups, days }: { item: PackingItem; groups: string[]; 
           />
         </label>
         <input className={s.input} style={{ width: '100%' }} placeholder="Notes" value={notes} onChange={e => setNotes(e.target.value)} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%' }}>
+          <input
+            type="number" min={0} step={0.1} className={s.input} placeholder="Weight (kg)"
+            value={weightKg || ''} onChange={e => setWeightKg(Math.max(0, Number(e.target.value) || 0))}
+          />
+          {travelers && travelers.length > 0 && (
+            <select className={s.input} value={traveler} onChange={e => setTraveler(e.target.value)}>
+              <option value="">Whose item?</option>
+              {travelers.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
+        </div>
         <div className={s.row}>
           <button className={s.btnPrimary} onClick={saveEdit}>Save</button>
           <button className={s.btnGhost} onClick={() => setEditing(false)}>Cancel</button>
@@ -810,6 +828,7 @@ function ItemRow({ item, groups, days }: { item: PackingItem; groups: string[]; 
           {item.qtyPerDay ? <span style={{ opacity: 0.65, fontWeight: 600 }}> ({item.qtyPerDay}/day)</span> : null}
           {item.isGift && item.group !== GIFTS_GROUP && <span className={s.pill} style={{ background: 'rgba(236,72,153,0.15)', color: '#f472b6' }}>🎁 {item.giftFor || 'gift'}</span>}
           {item.packLater && <span className={s.pill}>⏰ later</span>}
+          {item.traveler && <span className={s.pill} style={{ background: 'rgba(96,165,250,0.15)', color: '#60a5fa' }}>👤 {item.traveler}</span>}
         </div>
         {item.notes && <div style={{ fontSize: 12, color: 'var(--text-lo)', marginTop: 2 }}>{item.notes}</div>}
       </div>
@@ -842,7 +861,7 @@ function ItemRow({ item, groups, days }: { item: PackingItem; groups: string[]; 
   );
 }
 
-function AddItemModal({ tripId, groups, days, onClose }: { tripId: string; groups: string[]; days: number; onClose: () => void }) {
+function AddItemModal({ tripId, groups, days, travelers, onClose }: { tripId: string; groups: string[]; days: number; travelers?: string[]; onClose: () => void }) {
   const addItem = useStore(st => st.addPackingItem);
   const ensureMasterItem = useStore(st => st.ensureMasterItem);
   const [name, setName] = useState('');
@@ -853,6 +872,8 @@ function AddItemModal({ tripId, groups, days, onClose }: { tripId: string; group
   const [charging, setCharging] = useState(false);
   const [isGift, setIsGift] = useState(false);
   const [giftFor, setGiftFor] = useState('');
+  const [weightKg, setWeightKg] = useState(0);
+  const [traveler, setTraveler] = useState('');
   const [lastAdded, setLastAdded] = useState<string | null>(null);
 
   const submit = () => {
@@ -863,11 +884,13 @@ function AddItemModal({ tripId, groups, days, onClose }: { tripId: string; group
     const finalQtyPerDay = qtyPerDay > 0 ? qtyPerDay : undefined;
     const finalNotes = notes.trim() || undefined;
     const finalGiftFor = isGift ? giftFor.trim() || undefined : undefined;
+    const finalWeightKg = weightKg > 0 ? weightKg : undefined;
+    const finalTraveler = traveler || undefined;
     addItem(tripId, {
       name: trimmedName, group: finalGroup, qty: finalQty, qtyPerDay: finalQtyPerDay, notes: finalNotes,
       packed: false, packLater: false, requiresCharging: charging, charged: false,
       needsCable: false, cablePacked: false,
-      isGift, giftFor: finalGiftFor,
+      isGift, giftFor: finalGiftFor, weightKg: finalWeightKg, traveler: finalTraveler,
     });
     // Every item added anywhere also lives in the Master Library, so it's never re-typed from scratch.
     ensureMasterItem({
@@ -875,7 +898,7 @@ function AddItemModal({ tripId, groups, days, onClose }: { tripId: string; group
       requiresCharging: charging, isGift, giftFor: finalGiftFor,
     });
     setLastAdded(trimmedName);
-    setName(''); setNotes(''); setQty(1); setQtyPerDay(0); setCharging(false); setIsGift(false); setGiftFor('');
+    setName(''); setNotes(''); setQty(1); setQtyPerDay(0); setCharging(false); setIsGift(false); setGiftFor(''); setWeightKg(0); setTraveler('');
   };
 
   return (
@@ -905,6 +928,18 @@ function AddItemModal({ tripId, groups, days, onClose }: { tripId: string; group
           />
         </label>
         <input className={s.input} placeholder="Notes" value={notes} onChange={e => setNotes(e.target.value)} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <input
+            type="number" min={0} step={0.1} className={s.input} placeholder="Weight (kg)"
+            value={weightKg || ''} onChange={e => setWeightKg(Math.max(0, Number(e.target.value) || 0))}
+          />
+          {travelers && travelers.length > 0 && (
+            <select className={s.input} value={traveler} onChange={e => setTraveler(e.target.value)}>
+              <option value="">Whose item?</option>
+              {travelers.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
+        </div>
         <div className={s.row} style={{ flexWrap: 'wrap', gap: 10 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--text-lo)' }}>
             <input type="checkbox" checked={charging} onChange={e => setCharging(e.target.checked)} /> 🔋 Charge Me
@@ -922,6 +957,50 @@ function AddItemModal({ tripId, groups, days, onClose }: { tripId: string; group
         <div className={s.row} style={{ justifyContent: 'flex-end' }}>
           <button className={s.btnGhost} onClick={onClose}>Close</button>
           <button className={s.btnPrimary} disabled={!name.trim()} onClick={submit}><Plus size={16} /> Add</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Save the current trip's whole packing list + departure tasks as a reusable
+// template (e.g. "Beach trip"), or apply a saved template's items/tasks onto
+// this trip — a shortcut for recurring trip types beyond the Master Library.
+function TripTemplatesModal({ tripId, onClose }: { tripId: string; onClose: () => void }) {
+  const templates = useStore(st => st.tripTemplates);
+  const saveAsTemplate = useStore(st => st.saveTripAsTemplate);
+  const removeTemplate = useStore(st => st.removeTripTemplate);
+  const applyTemplate = useStore(st => st.applyTripTemplate);
+  const [name, setName] = useState('');
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(5,3,10,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
+      <div className="glass" style={{ width: 'min(480px,100%)', maxHeight: '85vh', overflowY: 'auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 800, fontSize: 18 }}>📋 Trip Templates</span>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-lo)' }}><X size={22} /></button>
+        </div>
+        <div className={s.row} style={{ gap: 8 }}>
+          <input className={s.input} style={{ flex: 1 }} placeholder="Template name (e.g. Beach trip)" value={name} onChange={e => setName(e.target.value)} />
+          <button
+            className={s.btnPrimary} disabled={!name.trim()}
+            onClick={() => { saveAsTemplate(tripId, name.trim()); setName(''); }}
+          >Save Current Trip</button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {templates.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-lo)' }}>No saved templates yet.</div>}
+          {templates.map(t => (
+            <div key={t.id} className={s.touchRow} style={{ justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ fontWeight: 700 }}>{t.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-lo)' }}>{t.items.length} items, {t.tasks.length} tasks</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className={s.btnGhost} onClick={() => applyTemplate(t.id, tripId)}>Apply</button>
+                <button onClick={() => removeTemplate(t.id)} style={{ background: 'none', border: 'none', color: 'var(--text-lo)' }}><Trash2 size={16} /></button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -1345,6 +1424,8 @@ export default function PackingPage() {
   const updateTrip = useStore(st => st.updateTrip);
   const removeTrip = useStore(st => st.removeTrip);
   const duplicateTrip = useStore(st => st.duplicateTrip);
+  const addTraveler = useStore(st => st.addTraveler);
+  const removeTraveler = useStore(st => st.removeTraveler);
   const items = useStore(st => st.packingItems);
   const tasks = useStore(st => st.departureTasks);
   const masterItems = useStore(st => st.masterPackingItems);
@@ -1372,6 +1453,8 @@ export default function PackingPage() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [tasksCollapsed, setTasksCollapsed] = useState(false);
   const [showDoneTasks, setShowDoneTasks] = useState(false);
+  const [travelerDraft, setTravelerDraft] = useState('');
+  const [tripTemplatesOpen, setTripTemplatesOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const toggleGroupCollapsed = (g: string) => setCollapsedGroups(prev => {
     const next = new Set(prev);
@@ -1407,6 +1490,8 @@ export default function PackingPage() {
 
   const model = trip ? buildExportModel(trip, items, tasks, DEFAULT_EXPORT_OPTIONS, filter) : null;
   const status = model ? statusLine(model) : null;
+  const smartReminder = trip ? smartReminderText(trip, items, tasks) : null;
+  const weightSummary = trip ? tripWeightSummary(trip, items, tripDays(trip)) : { totalKg: 0, limitKg: null, overLimit: false };
 
   // A quick plain-text summary — separate from the full PDF/Word/Excel
   // export menu, for a fast "here's my trip" share (native share sheet on
@@ -1630,6 +1715,10 @@ export default function PackingPage() {
                     className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40 }}
                     onClick={shareTrip} title="Share trip summary"
                   ><Share2 size={15} /></button>
+                  <button
+                    className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40 }}
+                    onClick={() => setTripTemplatesOpen(true)} title="Trip templates"
+                  >📋</button>
                   <button className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40 }} onClick={() => setEditingTrip(true)}><Pencil size={15} /></button>
                   <button className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40, color: '#fda4af' }} onClick={() => { if (confirm(`Delete "${trip.name}" and its packing list?`)) removeTrip(trip.id); }}><Trash2 size={15} /></button>
                 </div>
@@ -1660,6 +1749,55 @@ export default function PackingPage() {
                   })()}
                 </div>
               )}
+
+              {smartReminder && (
+                <div style={{
+                  marginTop: 10, textAlign: 'center', padding: '8px 14px', borderRadius: 12, fontWeight: 700,
+                  fontSize: 13, background: 'rgba(56,189,248,0.15)', color: '#38bdf8',
+                }}>
+                  {smartReminder}
+                </div>
+              )}
+
+              {
+                <div style={{ marginTop: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 700, marginBottom: 6, color: weightSummary.overLimit ? '#fca5a5' : undefined }}>
+                    <span>🧳 Luggage Weight</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {weightSummary.totalKg}kg /
+                      <input
+                        type="number" min={0} step={0.5} className={s.input} placeholder="limit"
+                        style={{ width: 60, height: 24, fontSize: 11.5, padding: '0 6px' }}
+                        value={trip.weightLimitKg ?? ''}
+                        onChange={e => updateTrip(trip.id, { weightLimitKg: e.target.value ? Number(e.target.value) : undefined })}
+                      />kg
+                    </span>
+                  </div>
+                  {weightSummary.limitKg != null && (
+                    <div style={{ height: 10, borderRadius: 999, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                      <div style={{
+                        height: '100%', width: `${Math.min(100, (weightSummary.totalKg / weightSummary.limitKg) * 100)}%`,
+                        background: weightSummary.overLimit ? '#ef4444' : 'var(--grad-a)', transition: 'width 300ms',
+                      }} />
+                    </div>
+                  )}
+                </div>
+              }
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14, alignItems: 'center' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-lo)' }}>👤 Travelers:</span>
+                {(trip.travelers ?? []).map(name => (
+                  <span key={name} className={s.pill} style={{ background: 'rgba(96,165,250,0.15)', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    {name}
+                    <button onClick={() => removeTraveler(trip.id, name)} style={{ background: 'none', border: 'none', color: 'inherit', display: 'flex' }}><X size={11} /></button>
+                  </span>
+                ))}
+                <input
+                  className={s.input} placeholder="Add traveler…" value={travelerDraft} style={{ height: 28, width: 120, fontSize: 12 }}
+                  onChange={e => setTravelerDraft(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && travelerDraft.trim()) { addTraveler(trip.id, travelerDraft.trim()); setTravelerDraft(''); } }}
+                />
+              </div>
             </div>
           )}
 
@@ -1718,7 +1856,7 @@ export default function PackingPage() {
                 />
                 {!collapsedGroups.has(g.group) && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-                    {displayItems.map(item => <ItemRow key={item.id} item={item} groups={groups} days={tripDays(trip)} />)}
+                    {displayItems.map(item => <ItemRow key={item.id} item={item} groups={groups} days={tripDays(trip)} travelers={trip.travelers} />)}
                   </div>
                 )}
               </div>
@@ -1757,7 +1895,7 @@ export default function PackingPage() {
                         />
                         {!collapsedGroups.has(g.group) && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-                            {g.items.map(item => <ItemRow key={item.id} item={item} groups={groups} days={tripDays(trip)} />)}
+                            {g.items.map(item => <ItemRow key={item.id} item={item} groups={groups} days={tripDays(trip)} travelers={trip.travelers} />)}
                           </div>
                         )}
                       </div>
@@ -1884,7 +2022,12 @@ export default function PackingPage() {
       {masterOpen && <MasterLibraryModal onClose={() => setMasterOpen(false)} />}
 
       {trip && addItemOpen && (
-        <AddItemModal tripId={trip.id} groups={groups} days={tripDays(trip)} onClose={() => setAddItemOpen(false)} />
+        <AddItemModal tripId={trip.id} groups={groups} days={tripDays(trip)} travelers={trip.travelers} onClose={() => setAddItemOpen(false)} />
+      )}
+      {trip && tripTemplatesOpen && (
+        <Portal>
+          <TripTemplatesModal tripId={trip.id} onClose={() => setTripTemplatesOpen(false)} />
+        </Portal>
       )}
       {trip && searchOpen && (
         <SearchItemsModal tripId={trip.id} groups={groups} days={tripDays(trip)} onClose={() => setSearchOpen(false)} />

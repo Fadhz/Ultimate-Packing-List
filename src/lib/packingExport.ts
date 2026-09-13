@@ -333,6 +333,47 @@ export function hasWeatherWarning(trip: Trip): boolean {
   return (trip.weatherDaily ?? []).some(d => /rain|storm|thunder|snow|shower/i.test(d.conditions ?? ''));
 }
 
+// A proactive "here's what's left" banner line, shown only once departure is
+// within a week and something is still outstanding — null otherwise so the
+// UI can simply omit the banner rather than show an empty one.
+export function smartReminderText(
+  trip: Trip, items: PackingItem[], tasks: DepartureTask[],
+): string | null {
+  if (!trip.departureDate) return null;
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  const dep = new Date(trip.departureDate); dep.setHours(0, 0, 0, 0);
+  const daysToDep = Math.round((dep.getTime() - now.getTime()) / 86400000);
+  if (daysToDep < 0 || daysToDep > 7) return null;
+  const hidden = new Set(trip.hiddenGroups ?? []);
+  const itemsLeft = items.filter(i => i.tripId === trip.id && !hidden.has(i.group || 'Other') && !i.packed).length;
+  const tasksLeft = tasks.filter(t => t.tripId === trip.id && !t.done).length;
+  if (itemsLeft === 0 && tasksLeft === 0) return null;
+  const parts: string[] = [];
+  if (itemsLeft > 0) parts.push(`${itemsLeft} item${itemsLeft === 1 ? '' : 's'}`);
+  if (tasksLeft > 0) parts.push(`${tasksLeft} departure task${tasksLeft === 1 ? '' : 's'}`);
+  const when = daysToDep === 0 ? 'today' : daysToDep === 1 ? 'tomorrow' : `in ${daysToDep} days`;
+  return `⏰ Departing ${when} — ${parts.join(' and ')} still outstanding`;
+}
+
+export interface TripWeightSummary {
+  totalKg: number;
+  limitKg: number | null;
+  overLimit: boolean;
+}
+
+// Running total of tagged item weights (× effective qty) against the trip's
+// optional luggage limit — items with no weight set simply don't count.
+export function tripWeightSummary(trip: Trip, items: PackingItem[], tripDays: number): TripWeightSummary {
+  const tripItems = items.filter(i => i.tripId === trip.id);
+  const totalKg = tripItems.reduce((sum, i) => {
+    if (!i.weightKg) return sum;
+    const qty = i.qtyPerDay ? i.qtyPerDay * Math.max(1, tripDays) : i.qty;
+    return sum + i.weightKg * qty;
+  }, 0);
+  const limitKg = trip.weightLimitKg ?? null;
+  return { totalKg: Math.round(totalKg * 100) / 100, limitKg, overLimit: limitKg != null && totalKg > limitKg };
+}
+
 export function formatDateRange(trip: Trip): string {
   const fmt = (d: string) => d ? new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
   return `${fmt(trip.departureDate)} → ${fmt(trip.returnDate)}`;

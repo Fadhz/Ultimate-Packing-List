@@ -36,6 +36,8 @@ export interface Trip {
   weatherDaily?: WeatherDay[];
   notes?: string;
   hiddenGroups?: string[]; // Master Library groups hidden from this trip's packing view/exports — the items stay, they just don't show
+  travelers?: string[]; // named people packing for this trip, e.g. ["Me", "Jess", "Kids"] — items/tasks can be tagged with one
+  weightLimitKg?: number; // luggage weight allowance for this trip, shown against the running total of tagged item weights
   createdAt: number;
 }
 
@@ -55,6 +57,8 @@ export interface PackingItem {
   cablePacked: boolean; // ticked off within the cable tracker — independent of `packed` in the item's own group
   isGift: boolean;
   giftFor?: string;
+  traveler?: string; // who this item is for, from the trip's `travelers` list
+  weightKg?: number; // per-unit weight, counted × effective qty toward the trip's weightLimitKg total
   createdAt: number;
 }
 
@@ -79,6 +83,7 @@ export interface DepartureTask {
   tripId: string;
   text: string;
   done: boolean;
+  traveler?: string;
 }
 
 // A reusable departure-task template — saved once, then quick-added to any
@@ -88,6 +93,28 @@ export interface MasterDepartureTask {
   id: string;
   text: string;
   order?: number;
+}
+
+export interface TripTemplateItem {
+  group: string;
+  name: string;
+  qty: number;
+  qtyPerDay?: number;
+  notes?: string;
+  requiresCharging: boolean;
+  needsCable: boolean;
+  weightKg?: number;
+}
+
+// A saved snapshot of a whole trip's packing list + departure tasks,
+// so a trip type (e.g. "Beach trip", "Business trip") can be recreated
+// instantly instead of rebuilding it item-by-item every time.
+export interface TripTemplate {
+  id: string;
+  name: string;
+  items: TripTemplateItem[];
+  tasks: string[];
+  createdAt: number;
 }
 
 export type ThemeMode = 'dark' | 'light';
