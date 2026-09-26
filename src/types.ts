@@ -38,6 +38,7 @@ export interface Trip {
   hiddenGroups?: string[]; // Master Library groups hidden from this trip's packing view/exports — the items stay, they just don't show
   travelers?: string[]; // named people packing for this trip, e.g. ["Me", "Jess", "Kids"] — items/tasks can be tagged with one
   weightLimitKg?: number; // luggage weight allowance for this trip, shown against the running total of tagged item weights
+  carryOnWeightLimitKg?: number; // separate carry-on luggage weight allowance, set at trip creation
   createdAt: number;
 }
 

@@ -170,6 +170,7 @@ const EMPTY_TRIP_DRAFT = {
   name: '', destinations: '', departureDate: '', departureTime: '', returnDate: '', accommodation: '',
   tripType: 'City' as Trip['tripType'], weatherLow: undefined as number | undefined, weatherHigh: undefined as number | undefined,
   weatherConditions: '', weatherNotes: '', notes: '', weatherDaily: [] as WeatherDay[], cities: [] as TripCity[],
+  weightLimitKg: undefined as number | undefined, carryOnWeightLimitKg: undefined as number | undefined,
 };
 
 const EMPTY_WEATHER_DAY: WeatherDay = { day: '', high: undefined, low: undefined, conditions: '' };
@@ -296,6 +297,7 @@ function TripForm({ trip, onSave, onCancel }: { trip?: Trip; onSave: (t: typeof 
     accommodation: trip.accommodation, tripType: trip.tripType, weatherLow: trip.weatherLow, weatherHigh: trip.weatherHigh,
     weatherConditions: trip.weatherConditions ?? '', weatherNotes: trip.weatherNotes ?? '', notes: trip.notes ?? '',
     weatherDaily: trip.weatherDaily ?? [], cities: trip.cities ?? [],
+    weightLimitKg: trip.weightLimitKg, carryOnWeightLimitKg: trip.carryOnWeightLimitKg,
   } : EMPTY_TRIP_DRAFT);
 
   const [cityQuery, setCityQuery] = useState('');
@@ -572,6 +574,22 @@ function TripForm({ trip, onSave, onCancel }: { trip?: Trip; onSave: (t: typeof 
       <select className={s.input} value={draft.tripType} onChange={e => set('tripType', e.target.value as Trip['tripType'])}>
         {TRIP_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
       </select>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--text-lo)' }}>
+          🧳 LUGGAGE WEIGHT LIMIT (kg)
+          <input
+            type="number" min={0} step={0.5} className={s.input} placeholder="e.g. 23"
+            value={draft.weightLimitKg ?? ''} onChange={e => set('weightLimitKg', e.target.value ? Number(e.target.value) : undefined)}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--text-lo)' }}>
+          🎒 CARRY-ON WEIGHT LIMIT (kg)
+          <input
+            type="number" min={0} step={0.5} className={s.input} placeholder="e.g. 10"
+            value={draft.carryOnWeightLimitKg ?? ''} onChange={e => set('carryOnWeightLimitKg', e.target.value ? Number(e.target.value) : undefined)}
+          />
+        </label>
+      </div>
       <div style={{ borderTop: '1px solid var(--card-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontSize: 12, color: 'var(--text-lo)', fontWeight: 700 }}>🌦️ WEATHER SUMMARY (for packing)</div>
 
@@ -1703,6 +1721,25 @@ export default function PackingPage() {
                       </span>
                     </div>
                   </div>
+                  {trip.weatherDaily && trip.weatherDaily.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'nowrap', gap: 4, marginTop: 8 }}>
+                      {trip.weatherDaily.slice(0, 7).map((d, i) => (
+                        <button
+                          key={i} type="button" title={`${d.day || `Day ${i + 1}`}: ${d.conditions || ''}`}
+                          style={{
+                            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, flex: '1 1 0', minWidth: 0,
+                            background: 'rgba(255,255,255,0.05)', border: '1px solid var(--card-border)', borderRadius: 8,
+                            padding: '3px 1px', cursor: 'default',
+                          }}
+                        >
+                          <span style={{ fontSize: 9, fontWeight: 700, color: 'var(--text-lo)', lineHeight: 1.2 }}>{d.day || `D${i + 1}`}</span>
+                          <AnimatedWeatherIcon conditions={d.conditions} size={20} />
+                          <span style={{ fontSize: 10, fontWeight: 700, lineHeight: 1.3 }}>{d.high != null ? `${d.high}°` : '—'}</span>
+                          <span style={{ fontSize: 9, color: 'var(--text-lo)', lineHeight: 1.3 }}>{d.low != null ? `${d.low}°` : ''}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div style={{ fontSize: 13, color: 'var(--text-lo)', marginTop: 4 }}>
                     {trip.destinations || '—'} · {formatDateRange(trip)}
                   </div>
@@ -1822,6 +1859,12 @@ export default function PackingPage() {
                         height: '100%', width: `${Math.min(100, (weightSummary.totalKg / weightSummary.limitKg) * 100)}%`,
                         background: weightSummary.overLimit ? '#ef4444' : 'var(--grad-a)', transition: 'width 300ms',
                       }} />
+                    </div>
+                  )}
+                  {trip.carryOnWeightLimitKg != null && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-lo)', marginTop: 6 }}>
+                      <span>🎒 Carry-on limit</span>
+                      <span>{trip.carryOnWeightLimitKg}kg</span>
                     </div>
                   )}
                 </div>

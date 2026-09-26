@@ -34,7 +34,7 @@ export interface VersionHistoryEntry {
 }
 
 // The single source of truth for the version shown in the top bar and Settings.
-export const APP_VERSION = '6.9.75';
+export const APP_VERSION = '6.9.76';
 
 // Chronological, oldest first — new entries are always appended to the end.
 // Never remove or edit past entries. Display newest-first (see getVersionHistory()).
@@ -516,6 +516,12 @@ export const VERSION_HISTORY: VersionHistoryEntry[] = [
     date: '2026-09-26',
     category: 'UI / Design Change',
     description: 'Travelers now has its own 👤 button next to Duplicate/Share/Templates on the trip card, opening a dedicated add/remove list instead of an always-on row — the trip card only shows a travelers chip strip when there are any.',
+  },
+  {
+    version: '6.9.76',
+    date: '2026-09-26',
+    category: 'New Feature',
+    description: 'The trip card now shows a compact 7-day forecast strip (icon + high/low, one tight row) right under the departure countdown. Also added Luggage Weight Limit and Carry-on Weight Limit fields to trip creation/editing, with the carry-on limit shown alongside the luggage weight tracker.',
   },
 ];
 
