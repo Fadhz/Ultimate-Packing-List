@@ -141,6 +141,12 @@ export async function refreshTripWeather(trip: Trip): Promise<TripWeatherUpdate 
 
   const highs = newDaily.map(d => d.high).filter((n): n is number => n != null);
   const lows = newDaily.map(d => d.low).filter((n): n is number => n != null);
+  // A "successful" fetch that came back with no usable data for any day (a
+  // transient API hiccup, an unmatched date, etc.) is worse than what's
+  // already stored — apply it and the trip card's forecast would blink from
+  // whatever was showing to nothing. Treat it the same as a failed fetch and
+  // keep the existing weatherDaily instead of overwriting it with blanks.
+  if (highs.length === 0 && lows.length === 0) return null;
   const counts = new Map<string, number>();
   newDaily.forEach(d => { if (d.conditions) counts.set(d.conditions, (counts.get(d.conditions) ?? 0) + 1); });
   const top = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];

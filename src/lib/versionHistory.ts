@@ -34,7 +34,7 @@ export interface VersionHistoryEntry {
 }
 
 // The single source of truth for the version shown in the top bar and Settings.
-export const APP_VERSION = '6.9.76';
+export const APP_VERSION = '6.9.77';
 
 // Chronological, oldest first — new entries are always appended to the end.
 // Never remove or edit past entries. Display newest-first (see getVersionHistory()).
@@ -522,6 +522,12 @@ export const VERSION_HISTORY: VersionHistoryEntry[] = [
     date: '2026-09-26',
     category: 'New Feature',
     description: 'The trip card now shows a compact 7-day forecast strip (icon + high/low, one tight row) right under the departure countdown. Also added Luggage Weight Limit and Carry-on Weight Limit fields to trip creation/editing, with the carry-on limit shown alongside the luggage weight tracker.',
+  },
+  {
+    version: '6.9.77',
+    date: '2026-09-26',
+    category: 'Bug Fix',
+    description: 'Fixed the 7-day weather strip briefly showing then disappearing: a live weather refresh that came back with no usable forecast data was overwriting the already-good stored forecast with blanks.',
   },
 ];
 
