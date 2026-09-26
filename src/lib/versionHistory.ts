@@ -34,7 +34,7 @@ export interface VersionHistoryEntry {
 }
 
 // The single source of truth for the version shown in the top bar and Settings.
-export const APP_VERSION = '6.9.74';
+export const APP_VERSION = '6.9.75';
 
 // Chronological, oldest first — new entries are always appended to the end.
 // Never remove or edit past entries. Display newest-first (see getVersionHistory()).
@@ -510,6 +510,12 @@ export const VERSION_HISTORY: VersionHistoryEntry[] = [
     date: '2026-09-13',
     category: 'New Feature',
     description: 'Search and Add Item buttons are wider, and the toolbar (Library, Export, Search, Add) now uses distinct accent colours. Plus four trip additions: a smart reminder banner counting down what\'s left once departure is within a week; a per-item weight (kg) field with a luggage weight limit and running total on the trip card; named travelers you can tag items and departure tasks to; and Trip Templates — save a whole trip\'s packing list and departure tasks as a reusable template, then apply it to any future trip.',
+  },
+  {
+    version: '6.9.75',
+    date: '2026-09-26',
+    category: 'UI / Design Change',
+    description: 'Travelers now has its own 👤 button next to Duplicate/Share/Templates on the trip card, opening a dedicated add/remove list instead of an always-on row — the trip card only shows a travelers chip strip when there are any.',
   },
 ];
 

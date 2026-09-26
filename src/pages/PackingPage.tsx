@@ -3,7 +3,7 @@ import {
   Plus, Trash2, BatteryCharging, Battery, Download, Library, Cable,
   ChevronDown, PlaneTakeoff, Luggage, Pencil, X, Search, CloudSun, Loader2, RefreshCw,
   Archive, Eye, EyeOff, RotateCcw, Settings, History, Lock, Unlock, ArrowUp, ArrowDown,
-  AlarmClock, AlarmClockCheck, Copy, Share2,
+  AlarmClock, AlarmClockCheck, Copy, Share2, Users,
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import PackingExportMenu from '../components/PackingExportMenu';
@@ -1007,6 +1007,47 @@ function TripTemplatesModal({ tripId, onClose }: { tripId: string; onClose: () =
   );
 }
 
+// Manage the named people packing for this trip — items and departure tasks
+// can be tagged to one of them from their own edit/add forms.
+function TravelersModal({ trip, onClose }: { trip: Trip; onClose: () => void }) {
+  const addTraveler = useStore(st => st.addTraveler);
+  const removeTraveler = useStore(st => st.removeTraveler);
+  const [draft, setDraft] = useState('');
+
+  const submit = () => {
+    if (!draft.trim()) return;
+    addTraveler(trip.id, draft.trim());
+    setDraft('');
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(5,3,10,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
+      <div className="glass" style={{ width: 'min(420px,100%)', maxHeight: '85vh', overflowY: 'auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 800, fontSize: 18 }}>👤 Travelers</span>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-lo)' }}><X size={22} /></button>
+        </div>
+        <div className={s.row} style={{ gap: 8 }}>
+          <input
+            className={s.input} style={{ flex: 1 }} placeholder="Add a traveler (e.g. Jess)" value={draft} autoFocus
+            onChange={e => setDraft(e.target.value)} onKeyDown={e => e.key === 'Enter' && submit()}
+          />
+          <button className={s.btnPrimary} disabled={!draft.trim()} onClick={submit}><Plus size={16} /> Add</button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {(trip.travelers ?? []).length === 0 && <div style={{ fontSize: 13, color: 'var(--text-lo)' }}>No travelers added yet.</div>}
+          {(trip.travelers ?? []).map(name => (
+            <div key={name} className={s.touchRow} style={{ justifyContent: 'space-between' }}>
+              <div style={{ fontWeight: 700 }}>{name}</div>
+              <button onClick={() => removeTraveler(trip.id, name)} style={{ background: 'none', border: 'none', color: 'var(--text-lo)' }}><Trash2 size={16} /></button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Quick lookup across every item in the trip (regardless of group or the
 // current filter) so you can jump straight to one and toggle it packed,
 // unpacked, or edit it — instead of hunting through collapsed groups.
@@ -1424,8 +1465,6 @@ export default function PackingPage() {
   const updateTrip = useStore(st => st.updateTrip);
   const removeTrip = useStore(st => st.removeTrip);
   const duplicateTrip = useStore(st => st.duplicateTrip);
-  const addTraveler = useStore(st => st.addTraveler);
-  const removeTraveler = useStore(st => st.removeTraveler);
   const items = useStore(st => st.packingItems);
   const tasks = useStore(st => st.departureTasks);
   const masterItems = useStore(st => st.masterPackingItems);
@@ -1453,8 +1492,8 @@ export default function PackingPage() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [tasksCollapsed, setTasksCollapsed] = useState(false);
   const [showDoneTasks, setShowDoneTasks] = useState(false);
-  const [travelerDraft, setTravelerDraft] = useState('');
   const [tripTemplatesOpen, setTripTemplatesOpen] = useState(false);
+  const [travelersOpen, setTravelersOpen] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const toggleGroupCollapsed = (g: string) => setCollapsedGroups(prev => {
     const next = new Set(prev);
@@ -1719,6 +1758,10 @@ export default function PackingPage() {
                     className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40 }}
                     onClick={() => setTripTemplatesOpen(true)} title="Trip templates"
                   >📋</button>
+                  <button
+                    className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40 }}
+                    onClick={() => setTravelersOpen(true)} title="Travelers"
+                  ><Users size={15} /></button>
                   <button className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40 }} onClick={() => setEditingTrip(true)}><Pencil size={15} /></button>
                   <button className={s.btnGhost} style={{ padding: '0 12px', minHeight: 40, color: '#fda4af' }} onClick={() => { if (confirm(`Delete "${trip.name}" and its packing list?`)) removeTrip(trip.id); }}><Trash2 size={15} /></button>
                 </div>
@@ -1784,20 +1827,14 @@ export default function PackingPage() {
                 </div>
               }
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14, alignItems: 'center' }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-lo)' }}>👤 Travelers:</span>
-                {(trip.travelers ?? []).map(name => (
-                  <span key={name} className={s.pill} style={{ background: 'rgba(96,165,250,0.15)', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    {name}
-                    <button onClick={() => removeTraveler(trip.id, name)} style={{ background: 'none', border: 'none', color: 'inherit', display: 'flex' }}><X size={11} /></button>
-                  </span>
-                ))}
-                <input
-                  className={s.input} placeholder="Add traveler…" value={travelerDraft} style={{ height: 28, width: 120, fontSize: 12 }}
-                  onChange={e => setTravelerDraft(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter' && travelerDraft.trim()) { addTraveler(trip.id, travelerDraft.trim()); setTravelerDraft(''); } }}
-                />
-              </div>
+              {(trip.travelers ?? []).length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14, alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-lo)' }}>👤</span>
+                  {trip.travelers!.map(name => (
+                    <span key={name} className={s.pill} style={{ background: 'rgba(96,165,250,0.15)', color: '#60a5fa' }}>{name}</span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -2027,6 +2064,11 @@ export default function PackingPage() {
       {trip && tripTemplatesOpen && (
         <Portal>
           <TripTemplatesModal tripId={trip.id} onClose={() => setTripTemplatesOpen(false)} />
+        </Portal>
+      )}
+      {trip && travelersOpen && (
+        <Portal>
+          <TravelersModal trip={trip} onClose={() => setTravelersOpen(false)} />
         </Portal>
       )}
       {trip && searchOpen && (
