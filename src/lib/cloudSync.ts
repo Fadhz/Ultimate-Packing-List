@@ -27,12 +27,12 @@ const STORAGE_KEY = 'packing-cloud-config';
 // security rules set up in the wizard, which scope every document to its
 // owner's signed-in uid.
 const BUILT_IN_CONFIG: FirebaseConfig = {
-  apiKey: 'AIzaSyB-EO8MAV3iO1pBYYYq1N9I8KeeW5MoUds',
-  authDomain: 'spongie-ultimate-packing-list.firebaseapp.com',
-  projectId: 'spongie-ultimate-packing-list',
-  storageBucket: 'spongie-ultimate-packing-list.firebasestorage.app',
-  messagingSenderId: '42977164077',
-  appId: '1:42977164077:web:2952ea7c9edbf5d5e7b1a4',
+  apiKey: 'AIzaSyAZ01EM2-kUaa4Dmldmq-Ilq2NCuJxD_5M',
+  authDomain: 'fadhz-packing-list.firebaseapp.com',
+  projectId: 'fadhz-packing-list',
+  storageBucket: 'fadhz-packing-list.firebasestorage.app',
+  messagingSenderId: '78393725484',
+  appId: '1:78393725484:web:8544b201860af05691b789',
 };
 
 export function loadCloudConfig(): FirebaseConfig | null {
