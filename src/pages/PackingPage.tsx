@@ -1475,6 +1475,30 @@ function PastTripsModal({ trips, onOpenTrip, onClose }: { trips: Trip[]; onOpenT
   );
 }
 
+function CloudSyncStatusBadge() {
+  const status = useStore(st => st.cloudStatus);
+  const lastSyncedAt = useStore(st => st.cloudLastSyncedAt);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  const label = !online ? 'Offline' : status === 'synced' ? 'Synced' : status === 'connecting' ? 'Connecting' : status === 'error' ? 'Sync error' : status === 'signed-out' ? 'Signed out' : 'Sync disabled';
+  const color = !online || status === 'error' ? '#fb7185' : status === 'synced' ? '#22c55e' : status === 'connecting' ? '#f59e0b' : 'var(--text-lo)';
+  const detail = lastSyncedAt ? 'Last synced: ' + new Date(lastSyncedAt).toLocaleString() : 'No sync recorded on this device';
+  return (
+    <span role="status" aria-live="polite" aria-label={'Cloud Sync: ' + label} title={label + ' · ' + detail} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 14, fontWeight: 600, color, whiteSpace: 'nowrap', flexShrink: 0 }}>
+      <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: 'currentColor' }} />
+      {label}
+    </span>
+  );
+}
+
 export default function PackingPage() {
   const trips = useStore(st => st.trips);
   const activeTripId = useStore(st => st.activeTripId);
@@ -1612,7 +1636,7 @@ export default function PackingPage() {
               minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
             }}
           >🧽 Spongie's Ultimate Travel Packing List</h1>
-          <span title={`App version ${APP_VERSION}`} style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-lo)', opacity: 0.6, whiteSpace: 'nowrap', flexShrink: 0 }}>v{APP_VERSION}</span>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}><span title={`App version ${APP_VERSION}`} style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-lo)', opacity: 0.6, whiteSpace: 'nowrap', flexShrink: 0 }}>v{APP_VERSION}</span><CloudSyncStatusBadge /></div>
         </div>
         <div className={s.row} style={{ flexWrap: 'wrap', rowGap: 8, gap: 8 }}>
           {pastTrips.length > 0 && (
